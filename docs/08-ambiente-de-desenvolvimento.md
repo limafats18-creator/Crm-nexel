@@ -49,6 +49,20 @@ o Git versione apenas o código.
 
 ## 3. Subindo o stack
 
+Antes de tudo, em **cada terminal novo**, registre as ferramentas
+portáteis — elas ficam em `%LOCALAPPDATA%\nexel\tools`, fora do
+repositório, e por isso não entram sozinhas no PATH do Windows:
+
+```powershell
+. .\scripts\env.ps1
+```
+
+Isso habilita `node`, `npm`, `git` e `psql` **naquele terminal**, sem
+alterar a configuração permanente da máquina. O `scripts/env.ps1` também
+confirma no final quais comandos ficaram disponíveis.
+
+Depois disso:
+
 ```powershell
 # 1. Postgres (uma vez)
 npm run db:reset
@@ -168,6 +182,33 @@ o chamador pediu.
 | Local | Gateway em `scripts/dev-gateway.ts` | scrypt (local) | Não implementado | `/dev/outbox` |
 | Homologação | Projeto Supabase de homologação | GoTrue | Storage | SMTP de teste |
 | Produção | Projeto Supabase de produção | GoTrue | Storage | SMTP real |
+
+---
+
+## 8. PATH permanente
+
+`scripts/env.ps1` resolve o caso comum (registrar as ferramentas no
+terminal atual). Para não precisar dele em todo terminal, registre as
+pastas de forma permanente:
+
+**Windows:** Settings → "Editar as variáveis de ambiente do sistema" →
+variáveis de usuário → `Path` → Editar → acrescente:
+
+```
+%LOCALAPPDATA%\nexel\tools\node\node-v26.14.0-win-x64
+%LOCALAPPDATA%\nexel\tools\git\cmd
+%LOCALAPPDATA%\nexel\tools\git\mingw64\bin
+%LOCALAPPDATA%\nexel\tools\pg\pgsql\bin
+```
+
+O `mingw64\bin` não é opcional: é onde fica o **Git Credential
+Manager**, sem o qual `git push` não consegue autenticar no GitHub.
+
+**Shell do Git Bash / WSL:** equivale a `export PATH="$PATH:..."` no
+`~/.bashrc` ou `~/.profile`.
+
+A alteração é reversível e não afeta o repositório — o Git versiona
+apenas o código, nunca as ferramentas.
 
 Variáveis de ambiente por ambiente: `.env.local` (local, ignorado),
 variáveis do ambiente de CI, e as do projeto Vercel (produção).

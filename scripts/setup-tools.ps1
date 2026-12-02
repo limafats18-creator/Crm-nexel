@@ -46,3 +46,11 @@ Expand-Zip $goZip (Join-Path $root 'go') | Out-Null
 Write-Output '=== CONTEUDO ==='
 Get-ChildItem $root -Directory | ForEach-Object { Write-Output $_.FullName }
 Write-Output 'FIM'
+
+Write-Output ''
+Write-Output 'As ferramentas ficam fora do repositorio, entao nao entram no PATH'
+Write-Output 'do Windows sozinhas. Em cada terminal novo, registre-as com:'
+Write-Output ''
+Write-Output '    . .\scripts\env.ps1'
+Write-Output ''
+Write-Output 'Ver docs/08-ambiente-de-desenvolvimento.md para a opcao permanente.'
