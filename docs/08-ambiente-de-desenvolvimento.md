@@ -97,6 +97,35 @@ http://127.0.0.1:9999/dev/outbox
 Mesma ideia do Mailpit do `supabase start`: você pede o link, abre a
 caixa, clica.
 
+### Conferindo o acesso de uma conta
+
+```powershell
+npm run dev:check -- --email voce@exemplo.com
+```
+
+Relata papel, status, número de permissões efetivas, acesso financeiro e
+se o login funciona. **Não imprime senha nem segredo algum** — a senha é
+lida do arquivo local apenas para conferir contra o gateway.
+
+### Concedendo acesso financeiro (ADR-005)
+
+O papel `admin` é operacional: ele não carrega a ação `financial`. Essa
+permissão existe apenas como concessão individual de um sócio
+(D-P4), registrada em `user_permission_overrides` com justificativa e
+rastro em `audit_log`.
+
+```powershell
+npm run dev:grant -- --email alvo@exemplo.com --by socio@exemplo.com \
+  --all-financial --reason "Acesso financeiro para operação própria"
+```
+
+O concedente precisa ter o papel `owner`. Para chaves específicas, use
+`--permissions chave1,chave2`; para expiração, `--expires 2026-12-31`.
+A concessão é idempotente — repetir não duplica a linha.
+
+O catálogo canônico das chaves está em
+`src/lib/permissions/catalog.ts`.
+
 ---
 
 ## 5. Verificação
@@ -106,7 +135,7 @@ npm run typecheck          # tipos
 npm run lint               # lint
 npm run check:permissions  # catálogo TS ↔ banco
 npm run check:rls          # toda tabela tem RLS completo
-npm test                   # 30 testes (isolamento + integração)
+npm test                   # 47 testes (isolamento, gateway, concessão, sessão)
 npm run db:types           # regenera os tipos do banco
 ```
 

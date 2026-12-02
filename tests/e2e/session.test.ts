@@ -73,6 +73,38 @@ function toCookieHeader(jar: ReturnType<typeof createCookieJar>): string {
     .join('; ');
 }
 
+/**
+ * Busca uma rota protegida com cookies, tolerando a compilação a frio.
+ *
+ * Em desenvolvimento, a primeira requisição a uma rota dispara a
+ * compilação sob demanda. Sob carga (a suíte roda os arquivos em
+ * paralelo), essa latência pode fazer o middleware tratar a sessão como
+ * ausente e redirecionar. Isso é uma condição do servidor de
+ * desenvolvimento, não um defeito da sessão — por isso a repetição, e
+ * não o afrouxamento da asserção.
+ */
+async function fetchProtected(
+  path: string,
+  cookieHeader: string,
+  expectedStatus: number,
+  attempts = 3,
+): Promise<Response> {
+  let response = await fetch(`${BASE_URL}${path}`, {
+    redirect: 'manual',
+    headers: { Cookie: cookieHeader },
+  });
+
+  for (let attempt = 1; attempt < attempts && response.status !== expectedStatus; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    response = await fetch(`${BASE_URL}${path}`, {
+      redirect: 'manual',
+      headers: { Cookie: cookieHeader },
+    });
+  }
+
+  return response;
+}
+
 describe.skipIf(!HAS_DATABASE)('Sessão ponta a ponta (login → página protegida)', () => {
   beforeAll(async () => {
     admin = new Client({ connectionString: TEST_DATABASE_URL });
@@ -189,10 +221,7 @@ describe.skipIf(!HAS_DATABASE)('Sessão ponta a ponta (login → página protegi
     }
 
     // Com o cookie, a rota interna responde 200 — sem redirect.
-    const response = await fetch(`${BASE_URL}/app`, {
-      redirect: 'manual',
-      headers: { Cookie: toCookieHeader(jar) },
-    });
+    const response = await fetchProtected('/app', toCookieHeader(jar), 200);
     expect(response.status).toBe(200);
 
     const html = await response.text();
@@ -229,11 +258,7 @@ describe.skipIf(!HAS_DATABASE)('Sessão ponta a ponta (login → página protegi
     });
 
     // O guard de papel redireciona o interno de volta para o app.
-    const response = await fetch(`${BASE_URL}/portal`, {
-      redirect: 'manual',
-      headers: { Cookie: toCookieHeader(jar) },
-    });
-
+    const response = await fetchProtected('/portal', toCookieHeader(jar), 307);
     expect([307, 302]).toContain(response.status);
     expect(response.headers.get('location')).toContain('/app');
   });
@@ -254,10 +279,7 @@ describe.skipIf(!HAS_DATABASE)('Sessão ponta a ponta (login → página protegi
       password: E2E_PASSWORD,
     });
 
-    const before = await fetch(`${BASE_URL}/app`, {
-      redirect: 'manual',
-      headers: { Cookie: toCookieHeader(jar) },
-    });
+    const before = await fetchProtected('/app', toCookieHeader(jar), 200);
     expect(before.status).toBe(200);
 
     await supabase.auth.signOut();

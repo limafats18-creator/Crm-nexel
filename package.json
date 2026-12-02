@@ -27,6 +27,8 @@
     "db:types": "tsx scripts/gen-types.ts",
     "dev:gateway": "tsx scripts/dev-gateway.ts",
     "dev:user": "tsx scripts/create-local-user.ts",
+    "dev:check": "tsx scripts/verify-user.ts",
+    "dev:grant": "tsx scripts/grant-permission.ts",
     "env:check": "tsx scripts/check-env.ts",
     "local:up": "tsx scripts/local-stack.ts up",
     "local:down": "tsx scripts/local-stack.ts down",
