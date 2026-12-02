@@ -1,0 +1,128 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Verificações estáticas — sem banco, sem Docker.
+  # ---------------------------------------------------------------------------
+  static:
+    name: Tipos, lint e guardas
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Guardas de permissão e RLS (sem banco)
+        run: npm run check:permissions -- --static
+
+  # ---------------------------------------------------------------------------
+  # Testes com Postgres real — serviço do GitHub Actions.
+  #
+  # A RLS é testada contra um Postgres de verdade, com `SET LOCAL ROLE`
+  # e claims de JWT: é o que prova o isolamento entre empresas.
+  # ---------------------------------------------------------------------------
+  database:
+    name: Migrações, RLS e integração
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: nexel_ci
+          POSTGRES_DB: nexel
+          POSTGRES_USER: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://postgres:nexel_ci@127.0.0.1:5432/nexel
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:9999
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-anon-key
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      LOCAL_JWT_SECRET: ci-secret-change-me-32-characters-min
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Bootstrap do schema local (roles, auth, storage)
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/local/bootstrap.sql
+
+      - name: Aplicar migrações
+        run: npm run db:migrate
+
+      - name: Seed de referência
+        run: npm run db:seed
+
+      - name: Guardas de permissão e RLS
+        run: |
+          npm run check:permissions
+          npm run check:rls
+
+      - name: Testes de isolamento (RLS) e de integração
+        run: npm run test
+
+      - name: Gerar tipos do banco e conferir que não há divergência
+        run: |
+          npm run db:types
+          git diff --exit-code src/lib/supabase/database.types.ts \
+            || (echo "::error::Os tipos do banco divergem das migrações. Rode 'npm run db:types' e commite." && exit 1)
+
+  # ---------------------------------------------------------------------------
+  # Build de produção.
+  # ---------------------------------------------------------------------------
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
+          NEXT_PUBLIC_APP_URL: https://placeholder.example

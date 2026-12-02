@@ -1,0 +1,61 @@
+# Dependências
+node_modules/
+.pnp
+.pnp.js
+
+# Build
+.next/
+out/
+build/
+dist/
+*.tsbuildinfo
+next-env.d.ts
+
+# Variáveis de ambiente — NUNCA versionar (contém chaves de service role)
+.env
+.env.*
+!.env.example
+.env.local
+.env.*.local
+
+# Supabase local
+supabase/.branches/
+supabase/.temp/
+supabase/.env
+supabase/volumes/
+
+# Dados locais do Postgres portátil
+.local/
+!/.local/.gitkeep
+
+# Credenciais de desenvolvimento geradas por `npm run dev:user`.
+# NUNCA versionar: são senhas de acesso.
+.local/dev-credentials.txt
+
+# Ferramentas portáteis
+.tools/
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+*.log
+logs/
+
+# Testes / cobertura
+coverage/
+test-results/
+playwright-report/
+blob-report/
+.playwright/
+
+# Editores / SO
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# Misc
+.vercel
+*.pem

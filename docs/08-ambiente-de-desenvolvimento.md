@@ -1,0 +1,148 @@
+# 08 — Ambiente de desenvolvimento
+
+> Este documento descreve o ambiente local do NEXEL **sem Docker**, que é a
+> realidade desta máquina. Ele complementa o ADR-009 e é a referência
+> operacional para subir o stack.
+
+---
+
+## 1. Por que não `supabase start`
+
+O `supabase start` sobe a stack completa (Postgres, GoTrue, PostgREST,
+Storage, Kong, Mailpit) via Docker. Nesta máquina **não há Docker nem
+WSL**, e o comando falha.
+
+A alternativa seria compilar GoTrue (Go) e PostgREST (Haskell) do
+código-fonte. Dois problemas:
+
+- GoTrue não tem release oficial para Windows — exigiria toolchain Go e
+  patches para o build;
+- PostgREST tem release para Windows, mas o binário depende de DLLs do
+  runtime MSVC que não estão instaladas.
+
+**Decisão:** o ambiente local usa um **gateway de desenvolvimento escrito
+em TypeScript, dentro do próprio projeto** (`scripts/dev-gateway.ts`). Ele
+implementa o subconjunto da API que o `@supabase/ssr` usa, sobre o mesmo
+Postgres, e — o ponto essencial — **executa as queries exatamente como o
+PostgREST faz**: `SET LOCAL ROLE authenticated` + claims do JWT em
+`request.jwt.claims`. Portanto a RLS que valem para produção valem para o
+desenvolvimento.
+
+Em produção o alvo é o Supabase hospedado. O gateway local não é deployado
+e se recusa a rodar com `NODE_ENV=production`.
+
+---
+
+## 2. Componentes
+
+| Componente | Papel | Porta | Onde |
+|---|---|---|---|
+| Postgres (EDB portátil) | Banco, RLS, functions | 5433 | `C:\Users\limaf\AppData\Local\nexel\tools\pg` |
+| Gateway de desenvolvimento | Auth + REST | 9999 | `scripts/dev-gateway.ts` |
+| Next.js | Aplicação | 3000 | `src/` |
+
+Ferramentas portáteis ficam em `C:\Users\limaf\AppData\Local\nexel\tools`
+(instaladas por `scripts/setup-tools.ps1`), fora do repositório — para que
+o Git versione apenas o código.
+
+---
+
+## 3. Subindo o stack
+
+```powershell
+# 1. Postgres (uma vez)
+npm run db:reset
+
+# 2. Gateway de desenvolvimento (deixa rodando)
+npm run dev:gateway
+
+# 3. Aplicação (outro terminal)
+npm run dev
+```
+
+O `.env.local` precisa apontar para o gateway:
+
+```env
+NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:9999
+NEXT_PUBLIC_SUPABASE_ANON_KEY=local-anon-key
+NEXT_PUBLIC_APP_URL=http://localhost:3000
+```
+
+---
+
+## 4. Criando contas de desenvolvimento
+
+```powershell
+npm run dev:user -- --email voce@nexel.local --name "Seu Nome" --role owner
+```
+
+Papéis: `owner`, `admin`, `editor`, `client`.
+
+A senha é **gerada aleatoriamente** e gravada em
+`.local/dev-credentials.txt` (ignorado pelo Git). Ela não aparece em
+código, em comando, no histórico do shell nem em log.
+
+Para um usuário de portal é necessário `--client <uuid-do-cliente>`. Este
+script **não cria clientes** — clientes são dados de negócio e vêm da
+operação real.
+
+### Magic link
+
+O gateway não envia e-mail. O link cai numa caixa de saída local:
+
+```
+http://127.0.0.1:9999/dev/outbox
+```
+
+Mesma ideia do Mailpit do `supabase start`: você pede o link, abre a
+caixa, clica.
+
+---
+
+## 5. Verificação
+
+```powershell
+npm run typecheck          # tipos
+npm run lint               # lint
+npm run check:permissions  # catálogo TS ↔ banco
+npm run check:rls          # toda tabela tem RLS completo
+npm test                   # 30 testes (isolamento + integração)
+npm run db:types           # regenera os tipos do banco
+```
+
+`npm run db:types` gera `src/lib/supabase/database.types.ts` a partir do
+Postgres em execução. O CI verifica que o arquivo versionado está em dia
+com as migrações — se alguém alterar o schema sem regenerar, o build
+quebra.
+
+---
+
+## 6. Limitações conhecidas do ambiente local
+
+| Limitação | Impacto | Contorno |
+|---|---|---|
+| Sem Storage API | Upload de arquivo não funciona localmente | Fase em que os arquivos forem implementados; produção usa o Storage hospedado |
+| Sem envio de e-mail | Magic link vai para `/dev/outbox` | Produção usa SMTP do Supabase |
+| Sem `pgTAP` | `supabase test db` indisponível | Testes em Vitest contra o Postgres real (mesma semântica de RLS) |
+| Sem PostgREST | Filtros avançados (`or`, `not`, embedding) não implementados | O DAL usa apenas o subconjunto suportado; filtros desconhecidos são **rejeitados**, nunca ignorados |
+
+A última linha é uma decisão de segurança, não uma limitação técnica: um
+filtro não reconhecido que fosse ignorado devolveria **mais** dados do que
+o chamador pediu.
+
+---
+
+## 7. Ambientes
+
+| Ambiente | Supabase | Auth | Storage | E-mail |
+|---|---|---|---|---|
+| Local | Gateway em `scripts/dev-gateway.ts` | scrypt (local) | Não implementado | `/dev/outbox` |
+| Homologação | Projeto Supabase de homologação | GoTrue | Storage | SMTP de teste |
+| Produção | Projeto Supabase de produção | GoTrue | Storage | SMTP real |
+
+Variáveis de ambiente por ambiente: `.env.local` (local, ignorado),
+variáveis do ambiente de CI, e as do projeto Vercel (produção).
+
+**A `service_role` e o `SUPABASE_JWT_SECRET` nunca são expostos ao
+frontend.** `src/lib/supabase/admin.ts` usa `server-only` — importar esse
+módulo num Client Component é erro de build, não uma recomendação.
