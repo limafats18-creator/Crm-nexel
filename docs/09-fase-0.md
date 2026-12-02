@@ -18,7 +18,7 @@ visual — com o resto da plataforma especificado, não implementado.
 | 1 | Não implementar os 19 módulos de uma vez | Apenas 4 rotas com funcionamento real (`/app`, `/app/demandas`, `/app/clientes`, `/portal`, `/portal/solicitacoes`). Os demais módulos aparecem no menu marcados "Breve" — sem tela vazia enganosa |
 | 2 | Priorizar fundação, segurança, auth, permissões, banco e estrutura visual | Foco integral: 9 migrações, 3 guardas de CI, autenticação por cookie httpOnly, 2 shells, design system com tokens |
 | 3 | Não criar tabelas/funcionalidades sem justificar | Cada tabela tem comentário justificando a existência; o catálogo de permissões é a fonte da verdade e a justificativa do que existe |
-| 4 | Permissões verificadas no backend **e** no banco, com testes reais de isolamento | 30 testes: 19 de RLS no banco + 11 de integração no gateway real (HTTP + RLS). Nenhum filtro de segurança só na UI |
+| 4 | Permissões verificadas no backend **e** no banco, com testes reais de isolamento | 36 testes: 19 de RLS no banco + 11 de integração no gateway real (HTTP + RLS) + 6 de sessão E2E contra o servidor Next. Nenhum filtro de segurança só na UI |
 | 5 | Não usar dados fictícios como reais | O seed cria **apenas** dados de referência (permissões, organização, etapas de workflow). Clientes, demandas e faturas vêm da operação. O dashboard mostra estados vazios explícitos, nunca números inventados |
 | 6 | Não expor chaves administrativas ou segredos | `server-only` em `src/lib/supabase/admin.ts`; `service_role` só em variável de servidor; senhas de dev geradas e gravadas em arquivo ignorado pelo git; `.env*` no `.gitignore` |
 | 7 | Alterações do banco por migrações versionadas e documentadas | 9 migrações em `supabase/migrations/`, cada uma com cabeçalho explicando o porquê |
@@ -55,14 +55,23 @@ visual — com o resto da plataforma especificado, não implementado.
 
 - Sessão por **cookie httpOnly** (`@supabase/ssr`) — o token nunca é
   acessível ao JavaScript do browser.
+  > **Atenção:** o padrão do `@supabase/ssr` é `httpOnly: false`. O app
+  > passa `cookieOptions` explícito (`src/lib/supabase/cookie-options.ts`)
+  > com `httpOnly: true`, `sameSite: 'lax'` e `secure` em produção. Sem
+  > isso, o token de sessão seria legível por JavaScript — a proteção
+  > contra roubo por XSS não existiria. O teste E2E verifica esse atributo.
 - **Magic link** e **senha** implementados.
 - O **papel vem do banco**, não do JWT: suspender um usuário ou trocar o
   papel tem efeito imediato.
 - `getUser()` (valida no servidor de auth), nunca `getSession()` (que
   apenas decodifica o token localmente).
-- Guardas: `requireUser`, `requireRole`, `requireInternal`, `requireClient`.
+- Guardas: `requireUser`, `requireRole`, `requireShell`, `requireInternal`,
+  `requireClient`.
 - Redirect de destino decidido pelo **papel lido no banco**, nunca por
   parâmetro de URL (que seria forjável).
+- `requireShell` distingue dois casos que não são o mesmo: quem está no
+  shell errado é **redirecionado** para o seu shell (tem acesso legítimo);
+  quem não tem a permissão vai para `/acesso-negado`.
 
 ### 2.4 Camadas de autorização
 
@@ -116,7 +125,7 @@ escopo de permissão.
 ```powershell
 npm run typecheck   # ✓ sem erros
 npm run build       # ✓ 12 rotas compiladas
-npm test            # ✓ 30/30
+npm test            # ✓ 36/36
 npm run check:permissions  # ✓ paridade confirmada
 npm run check:rls          # ✓ RLS completo
 ```
@@ -135,9 +144,20 @@ npm run check:rls          # ✓ RLS completo
 | Editor vê apenas demandas atribuídas a si | `tests/rls` |
 | Admin **não** vê faturas (ADR-005) | `tests/rls` + `tests/integration` |
 | Sócio vê tudo | `tests/rls` |
-| Sem token, nenhuma dado é devolvido | `tests/integration` |
+| Sem token, nenhum dado é devolvido | `tests/integration` |
 | Filtro desconhecido é rejeitado, não ignorado | `tests/integration` |
 | Coluna inexistente é rejeitada | `tests/integration` |
+
+**Cobertura da sessão (E2E contra o servidor Next real):**
+
+| Cenário | Onde |
+|---|---|
+| `/login` é pública e não expõe segredo | `tests/e2e` |
+| Rota protegida redireciona sem sessão | `tests/e2e` |
+| Login válido grava cookie httpOnly e libera a rota interna | `tests/e2e` |
+| Cookie forjado não abre a rota interna | `tests/e2e` |
+| Usuário interno no portal é devolvido ao app | `tests/e2e` |
+| Logout invalida o acesso | `tests/e2e` |
 
 ---
 
@@ -158,6 +178,7 @@ src/app/                    rotas: login, app, portal, callback
 scripts/                    migração, seed, guardas, gateway, usuários
 tests/rls/                  isolamento no banco
 tests/integration/          fluxo completo pelo gateway
+tests/e2e/                  sessão real contra o servidor Next
 .github/workflows/ci.yml    typecheck, lint, guardas, testes, build
 ```
 

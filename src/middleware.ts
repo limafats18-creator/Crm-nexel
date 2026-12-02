@@ -15,6 +15,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 import type { Database } from '@/lib/supabase/database.types';
+import { SESSION_COOKIE_OPTIONS } from '@/lib/supabase/cookie-options';
 
 const PUBLIC_PATHS = ['/login', '/confirmar-email', '/auth/callback'];
 
@@ -36,6 +37,7 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
   }
 
   const supabase = createServerClient<Database>(supabaseUrl, supabaseAnonKey, {
+    cookieOptions: SESSION_COOKIE_OPTIONS,
     cookies: {
       getAll() {
         return request.cookies.getAll();

@@ -10,6 +10,10 @@ export default defineConfig({
     // pulados com aviso explícito — nunca "passam" sem verificar nada.
     passWithNoTests: false,
     setupFiles: ['./tests/setup.ts'],
+    // Os testes E2E sobem HTTP; o timeout padrão do Vitest é curto demais
+    // para o primeiro acesso (compilação do Next + handshake do banco).
+    testTimeout: 60_000,
+    hookTimeout: 60_000,
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html', 'lcov'],

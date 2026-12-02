@@ -3,6 +3,7 @@ import { createServerClient } from '@supabase/ssr';
 import { getSession } from '@/lib/auth/session';
 import { homeRouteFor } from '@/lib/navigation';
 import type { Database } from '@/lib/supabase/database.types';
+import { SESSION_COOKIE_OPTIONS } from '@/lib/supabase/cookie-options';
 
 /**
  * Callback de autenticação (magic link / OAuth).
@@ -28,6 +29,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   }
 
   const supabase = createServerClient<Database>(supabaseUrl, supabaseAnonKey, {
+    cookieOptions: SESSION_COOKIE_OPTIONS,
     cookies: {
       getAll() {
         return request.cookies.getAll();

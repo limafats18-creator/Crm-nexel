@@ -18,7 +18,7 @@
     "test:rls": "vitest run tests/rls",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "test:e2e": "playwright test",
+    "test:e2e": "vitest run tests/e2e",
     "check:permissions": "tsx scripts/check-permission-parity.ts",
     "check:rls": "tsx scripts/check-rls-coverage.ts",
     "db:migrate": "tsx scripts/db-migrate.ts",

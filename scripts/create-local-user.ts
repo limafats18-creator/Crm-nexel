@@ -124,9 +124,12 @@ function saveGeneratedCredential(email: string, password: string): string {
   const file = path.join(dir, 'dev-credentials.txt');
   appendFileSync(
     file,
-    `# Credenciais de desenvolvimento local — geradas por `npm run dev:user`.\n` +
-      `# Este arquivo está no .gitignore. NÃO versione.\n` +
-      `${email}\t${password}\n`,
+    [
+      '# Credenciais de desenvolvimento local — geradas por `npm run dev:user`.',
+      '# Este arquivo está no .gitignore. NÃO versione.',
+      `${email}\t${password}`,
+      '',
+    ].join('\n'),
     'utf8',
   );
   return file;

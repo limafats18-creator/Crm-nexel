@@ -101,6 +101,31 @@ export async function requireRole(
   return user;
 }
 
+/**
+ * Resolve o shell correto para o papel do usuário.
+ *
+ * Um usuário que chega à rota do shell errado NÃO é um erro de permissão:
+ * é alguém que deveria estar no outro shell. Mandá-lo para `/acesso-negado`
+ * seria errado — ele tem acesso legítimo, só não a esta área.
+ */
+export async function requireShell(
+  shell: 'internal' | 'portal',
+  returnTo?: string,
+): Promise<SessionUser> {
+  const user = await requireUser(returnTo);
+
+  const isInternal = user.role === 'owner' || user.role === 'admin' || user.role === 'editor';
+
+  if (shell === 'internal' && user.role === 'client') {
+    redirect('/portal');
+  }
+  if (shell === 'portal' && isInternal) {
+    redirect('/app');
+  }
+
+  return user;
+}
+
 /** Exige sessão de papel interno (sócio, admin ou editor). */
 export async function requireInternal(returnTo?: string): Promise<SessionUser> {
   return requireRole(['owner', 'admin', 'editor'], returnTo);

@@ -56,6 +56,9 @@ blob-report/
 .DS_Store
 Thumbs.db
 
+# Configuração local de preview do Claude (contém caminhos absolutos da máquina)
+.claude/launch.json
+
 # Misc
 .vercel
 *.pem

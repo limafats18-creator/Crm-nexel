@@ -104,6 +104,81 @@ jobs:
             || (echo "::error::Os tipos do banco divergem das migrações. Rode 'npm run db:types' e commite." && exit 1)
 
   # ---------------------------------------------------------------------------
+  # Sessão ponta a ponta contra o servidor Next real.
+  #
+  # Sobe o gateway de desenvolvimento e o app, e percorre login → cookie →
+  # rota protegida → logout. O gateway de desenvolvimento é código do
+  # projeto e roda sobre o mesmo Postgres do job anterior.
+  # ---------------------------------------------------------------------------
+  e2e:
+    name: Sessão E2E
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: nexel_ci
+          POSTGRES_DB: nexel
+          POSTGRES_USER: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://postgres:nexel_ci@127.0.0.1:5432/nexel
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:9999
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-anon-key
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      LOCAL_PG_PORT: 5432
+      LOCAL_PG_DB: nexel
+      LOCAL_PG_USER: postgres
+      LOCAL_PG_PASSWORD: nexel_ci
+      LOCAL_GOTRUE_PORT: 9999
+      LOCAL_JWT_SECRET: ci-secret-change-me-32-characters-min
+      NEXEL_E2E_BASE_URL: http://localhost:3000
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Bootstrap, migrações e seed
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/local/bootstrap.sql
+          npm run db:migrate
+          npm run db:seed
+
+      - name: Subir o gateway de desenvolvimento
+        run: |
+          npm run dev:gateway &
+          for i in $(seq 1 30); do
+            curl -sf http://127.0.0.1:9999/health && break
+            sleep 1
+          done
+
+      - name: Subir o app
+        run: |
+          npm run dev &
+          for i in $(seq 1 60); do
+            curl -sf -o /dev/null http://localhost:3000/login && break
+            sleep 2
+          done
+
+      - name: Testes de sessão
+        run: npm run test:e2e
+
+  # ---------------------------------------------------------------------------
   # Build de produção.
   # ---------------------------------------------------------------------------
   build:

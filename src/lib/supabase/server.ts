@@ -15,6 +15,7 @@ import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
 import { cache } from 'react';
 import type { Database } from './database.types';
+import { SESSION_COOKIE_OPTIONS } from './cookie-options';
 
 function requireEnv(name: string): string {
   const value = process.env[name];
@@ -26,6 +27,14 @@ function requireEnv(name: string): string {
   }
   return value;
 }
+
+/**
+ * Opções de cookie da sessão.
+ *
+ * Definidas em `./cookie-options` para que o middleware (runtime Edge)
+ * possa usá-las sem arrastar `next/headers`.
+ */
+export { SESSION_COOKIE_OPTIONS } from './cookie-options';
 
 /**
  * Cliente Supabase ligado à sessão do usuário via cookies.
@@ -40,6 +49,7 @@ export const createServerSupabaseClient = cache(async () => {
     requireEnv('NEXT_PUBLIC_SUPABASE_URL'),
     requireEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY'),
     {
+      cookieOptions: SESSION_COOKIE_OPTIONS,
       cookies: {
         getAll() {
           return cookieStore.getAll();
